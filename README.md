@@ -12,10 +12,17 @@ Deck: `0 1 2 3 5 8 13 21 ? ☕`. No accounts, no database.
 ## How it works
 
 - **Frontend:** React + Vite, hosted on Vercel.
-- **Real-time:** [Supabase Realtime Presence](https://supabase.com/docs/guides/realtime/presence).
-  Every browser in a room joins the same channel and publishes its own state.
-- **Votes stay private until the reveal.** Before then a browser only publishes *that* it
-  voted. The card value never leaves it until someone reveals.
+- **Real-time:** [Supabase Realtime](https://supabase.com/docs/guides/realtime). Every browser
+  in a room joins the same channel:
+  - **Presence** answers "who is here". Each browser updates it once per connection, because
+    Supabase's Realtime server limits presence updates per client (by default 5 per 30
+    seconds) and drops the connection beyond that.
+  - **Broadcast** carries the game. Each browser sends its own state (name, round, voted or
+    not) whenever it changes, and again when someone joins, so newcomers catch up.
+- **Votes stay private until the reveal.** Before then a browser only sends *that* it voted.
+  The card value never leaves it until someone reveals.
+- **It heals itself.** Rounds are numbered. A browser that missed messages, for example after a
+  network drop, catches up to the newest round and any reveal as soon as it hears from anyone.
 - Rooms only live while people are in them. Nothing is stored.
 
 The logic lives in `src/useRoom.ts`, the UI in `src/App.tsx`.
@@ -62,12 +69,29 @@ Open the room link in two browser windows to try it with yourself.
 
 ## Good to know
 
-- **Free Supabase projects pause after about a week of no activity.** If the app shows
-  "Offline", open the Supabase dashboard and click **Restore project**.
-- **Status stays on "Offline" or "Connecting…"?** Check the two environment variables, then in
-  Supabase go to **Realtime → Settings** and make sure public channel access is allowed (it is by default).
+- **Free Supabase projects can be paused after a period of no use.** If the status stays on
+  "Reconnecting…", open the Supabase dashboard and restore the project.
+- **Status never reaches "Live"?** Check the two environment variables in Vercel, redeploy, and
+  make sure you used the anon / publishable key. The app uses public channels, so if your
+  project's Realtime settings only allow private channels, turn public access back on.
 - Two tabs in the same browser count as two players, which is handy for testing.
 - Anyone with the link can join, so room ids are random and hard to guess. Don't use it for secrets.
+
+## Tests
+
+`e2e/run.sh` runs an end-to-end test against a real Supabase Realtime server in Docker, with
+several players in separate browser sessions. It needs Docker, Node 20+, and Playwright with
+Chromium (`npm i -g playwright && npx playwright install chromium`).
+
+```bash
+npm install
+./e2e/run.sh
+```
+
+It checks joining, that card values never reach other browsers before the reveal (by
+inspecting the WebSocket traffic), lots of card changes without being rate-limited, reveal and
+averages, late joiners, new rounds, renaming, leaving, refreshing, a dropped connection catching
+up, two people clicking at once, phone width and dark mode.
 
 ## Ideas for later
 

@@ -12,6 +12,8 @@
   --ok: #15803d;
   --warn: #b45309;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 4px 12px rgb(16 24 40 / 0.06);
+  --notice-bg: #fef3c7;
+  --notice-text: #78350f;
   color-scheme: light;
 }
 
@@ -30,6 +32,8 @@
     --ok: #4ade80;
     --warn: #fbbf24;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+    --notice-bg: #422006;
+    --notice-text: #fde68a;
     color-scheme: dark;
   }
 }
@@ -104,7 +108,17 @@ code { font-size: 0.9em; background: var(--table); padding: 1px 5px; border-radi
 .panel .logo { margin-bottom: 20px; }
 .name-form { display: grid; gap: 10px; }
 .name-form label { font-weight: 600; }
-.name-form .btn { margin-top: 6px; }
+.form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.form-actions .btn-primary { flex: 1; }
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.4);
+}
 input {
   font: inherit;
   padding: 10px 12px;
@@ -145,6 +159,14 @@ input {
 .status-online { color: var(--ok); }
 .status-connecting { color: var(--warn); }
 .status-offline { color: #dc2626; }
+
+.notice {
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 14px;
+  background: var(--notice-bg);
+  color: var(--notice-text);
+}
 
 .table-area {
   flex: 1;

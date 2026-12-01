@@ -1,0 +1,5 @@
+const crypto = require('crypto')
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const h = b64({ alg: 'HS256', typ: 'JWT' }), p = b64({ role: 'anon', iss: 'supabase', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 86400 * 30 })
+const s = crypto.createHmac('sha256', process.argv[2]).update(`${h}.${p}`).digest('base64url')
+console.log(`${h}.${p}.${s}`)

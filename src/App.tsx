@@ -60,7 +60,6 @@ function hue(text: string) {
 export default function App() {
   const [room, setRoom] = useState(readRoomFromUrl)
   const [name, setName] = useState(() => storageGet('local', 'tp-name') ?? '')
-  const [editingName, setEditingName] = useState(false)
   const [playerId] = useState(getPlayerId)
 
   useEffect(() => {
@@ -71,19 +70,18 @@ export default function App() {
 
   if (!supabase) return <SetupNeeded />
   if (!room) return <Home />
-  if (!name || editingName) {
+  const saveName = (n: string) => {
+    storageSet('local', 'tp-name', n)
+    setName(n)
+  }
+  if (!name) {
     return (
-      <NameForm
-        initial={name}
-        onSubmit={(n) => {
-          storageSet('local', 'tp-name', n)
-          setName(n)
-          setEditingName(false)
-        }}
-      />
+      <main className="center-screen">
+        <NameForm initial="" onSubmit={saveName} />
+      </main>
     )
   }
-  return <Room roomId={room} playerId={playerId} name={name} onEditName={() => setEditingName(true)} />
+  return <Room roomId={room} playerId={playerId} name={name} onRename={saveName} />
 }
 
 // ---------- screens ----------
@@ -114,7 +112,15 @@ function Home() {
   )
 }
 
-function NameForm({ initial, onSubmit }: { initial: string; onSubmit: (name: string) => void }) {
+function NameForm({
+  initial,
+  onSubmit,
+  onCancel,
+}: {
+  initial: string
+  onSubmit: (name: string) => void
+  onCancel?: () => void
+}) {
   const [value, setValue] = useState(initial)
   const trimmed = value.trim()
   const submit = (e: FormEvent) => {
@@ -122,23 +128,28 @@ function NameForm({ initial, onSubmit }: { initial: string; onSubmit: (name: str
     if (trimmed) onSubmit(trimmed.slice(0, 24))
   }
   return (
-    <main className="center-screen">
-      <form className="panel name-form" onSubmit={submit}>
-        <Logo />
-        <label htmlFor="name">Your name</label>
-        <input
-          id="name"
-          autoFocus
-          maxLength={24}
-          value={value}
-          placeholder="e.g. Simon"
-          onChange={(e) => setValue(e.target.value)}
-        />
+    <form className="panel name-form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}>
+      {!onCancel && <Logo />}
+      <label htmlFor="name">Your name</label>
+      <input
+        id="name"
+        autoFocus
+        maxLength={24}
+        value={value}
+        placeholder="e.g. Simon"
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <div className="form-actions">
+        {onCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
         <button className="btn btn-primary" disabled={!trimmed}>
-          Join game
+          {onCancel ? 'Save' : 'Join game'}
         </button>
-      </form>
-    </main>
+      </div>
+    </form>
   )
 }
 
@@ -161,15 +172,16 @@ function Room({
   roomId,
   playerId,
   name,
-  onEditName,
+  onRename,
 }: {
   roomId: string
   playerId: string
   name: string
-  onEditName: () => void
+  onRename: (name: string) => void
 }) {
   const { status, players, revealed, myVote, vote, reveal, newRound } = useRoom(roomId, playerId, name)
   const [copied, setCopied] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const votedCount = players.filter((p) => p.voted).length
 
   const copyLink = async () => {
@@ -194,9 +206,9 @@ function Room({
         <Logo />
         <div className="topbar-right">
           <span className={`status status-${status}`} title={status}>
-            {status === 'online' ? 'Live' : status === 'offline' ? 'Offline' : 'Connecting…'}
+            {status === 'online' ? 'Live' : status === 'offline' ? 'Reconnecting…' : 'Connecting…'}
           </span>
-          <button className="btn btn-ghost" onClick={onEditName} title="Change your name">
+          <button className="btn btn-ghost" onClick={() => setRenaming(true)} title="Change your name">
             {name}
           </button>
           <button className="btn" onClick={copyLink}>
@@ -204,6 +216,25 @@ function Room({
           </button>
         </div>
       </header>
+
+      {renaming && (
+        <div className="overlay" onClick={(e) => e.target === e.currentTarget && setRenaming(false)}>
+          <NameForm
+            initial={name}
+            onCancel={() => setRenaming(false)}
+            onSubmit={(n) => {
+              onRename(n)
+              setRenaming(false)
+            }}
+          />
+        </div>
+      )}
+
+      {status === 'offline' && (
+        <div className="notice" role="status">
+          Connection lost. Reconnecting… Anything you do now will sync once you're back.
+        </div>
+      )}
 
       <main className="table-area">
         <Seats players={top} revealed={revealed} />
@@ -234,12 +265,11 @@ function Room({
         ) : (
           <>
             <p className="muted small">Choose your card 👇</p>
-            <div className="deck" role="radiogroup" aria-label="Your estimate">
+            <div className="deck" role="group" aria-label="Your estimate">
               {DECK.map((card) => (
                 <button
                   key={card}
-                  role="radio"
-                  aria-checked={myVote === card}
+                  aria-pressed={myVote === card}
                   className={`card card-pick ${myVote === card ? 'selected' : ''}`}
                   onClick={() => vote(card)}
                 >
@@ -257,22 +287,27 @@ function Room({
 function Seats({ players, revealed }: { players: Player[]; revealed: boolean }) {
   return (
     <div className="seats">
-      {players.map((p) => (
-        <div key={p.id} className={`seat ${p.isMe ? 'me' : ''}`}>
-          <div
-            className={`card seat-card ${revealed && p.card ? 'face-up' : p.voted ? 'face-down' : 'empty'}`}
-            aria-label={revealed ? `${p.name}: ${p.card ?? 'no vote'}` : `${p.name}: ${p.voted ? 'voted' : 'thinking'}`}
-          >
-            {revealed ? (p.card ?? '–') : ''}
+      {players.map((p) => {
+        const name = p.name ?? 'Joining…'
+        return (
+          <div key={p.id} className={`seat ${p.isMe ? 'me' : ''}`}>
+            <div
+              className={`card seat-card ${revealed && p.card ? 'face-up' : p.voted ? 'face-down' : 'empty'}`}
+              aria-label={
+                revealed ? `${name}: ${p.card ?? 'no vote'}` : `${name}: ${p.voted ? 'voted' : 'not voted yet'}`
+              }
+            >
+              {revealed ? (p.card ?? '–') : ''}
+            </div>
+            <div className="avatar" style={{ ['--h' as string]: hue(name) }}>
+              {p.name ? p.name.slice(0, 1).toUpperCase() : '…'}
+            </div>
+            <div className={`seat-name ${p.name ? '' : 'muted'}`} title={p.isMe ? `${name} (you)` : name}>
+              {name}
+            </div>
           </div>
-          <div className="avatar" style={{ ['--h' as string]: hue(p.name) }}>
-            {p.name.slice(0, 1).toUpperCase()}
-          </div>
-          <div className="seat-name" title={p.isMe ? `${p.name} (you)` : p.name}>
-            {p.name}
-          </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

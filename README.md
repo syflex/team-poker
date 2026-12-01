@@ -52,6 +52,8 @@ These two values are safe to ship in the frontend.
    | `VITE_SUPABASE_URL` | your Project URL |
    | `VITE_SUPABASE_ANON_KEY` | your anon / publishable key |
 
+   (`VITE_SUPABASE_PUBLISHABLE_KEY` also works as the key's name.)
+
 4. Click **Deploy**. You'll get a URL like `team-poker.vercel.app`.
 
 Every push to `main` redeploys automatically. If you add or change the environment variables
